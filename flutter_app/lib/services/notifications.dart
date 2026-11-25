@@ -20,9 +20,9 @@ class Notifier {
       const init = InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
+          requestAlertPermission: true,
+          requestBadgePermission: true,
+          requestSoundPermission: true,
         ),
       );
       await _p.initialize(init);
@@ -74,7 +74,9 @@ class Notifier {
           s.frozenDates.contains(dayStr(s.today)) ||
           s.dayComplete(s.dayIndex);
       for (var i = 0; i < 14; i++) {
-        final day = now.add(Duration(days: i));
+        final day = tz.TZDateTime(tz.local, now.year, now.month, now.day + i);
+        final index = s.dates.indexOf(dayNum(day.year, day.month, day.day));
+        if (index < 0 || s.dayComplete(index)) continue;
         if (s.remindOn && !(i == 0 && todayRead)) {
           final at = tz.TZDateTime(
             tz.local,
@@ -88,7 +90,7 @@ class Notifier {
             await _p.zonedSchedule(
               100 + i,
               tr('notifDailyTitle'),
-              '${tr('notifDailyBody')}: ${s.todaySummary()}',
+              '${tr('notifDailyBody')}: ${s.rangeLabel(s.chaptersOfDay(index))}',
               at,
               _details('daily', 'Daily reminder'),
               androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,

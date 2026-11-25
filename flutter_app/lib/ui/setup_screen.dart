@@ -225,6 +225,11 @@ class _SetupScreenState extends State<SetupScreen> {
       scope = i.scope;
       mode = i.mode;
       days = i.days;
+      otB = i.otB;
+      otC = i.otC;
+      otP = i.otP;
+      ntB = i.ntB;
+      ntC = i.ntC;
       _daysValid = days >= 30 && days <= 730;
       skip = i.skip.toSet();
       selectedBooks =
@@ -269,6 +274,9 @@ class _SetupScreenState extends State<SetupScreen> {
     try {
       p = buildPlan(su);
     } catch (_) {}
+    final remaining = p?.total ?? 0;
+    final remainingPsalms =
+        p?.all.where((chapter) => chapter.isPsalm).length ?? 0;
     final selectedDays =
         endDate == null ? 0 : dayFromDate(endDate!) - todayNum() + 1;
     final okEnd = !useDate || (selectedDays >= 30 && selectedDays <= 730);
@@ -315,12 +323,47 @@ class _SetupScreenState extends State<SetupScreen> {
               }),
             ),
           ],
+          const SizedBox(height: 16),
+          if (scope != 'nt') ...[
+            _progressPicker(true),
+            _progressField(
+              label: gEn ? 'Last psalm you finished' : 'آخر مزمور خلصته',
+              value: otP,
+              choices: {
+                0: gEn ? 'Not started' : 'لسه ما بدأتش المزامير',
+                for (var i = 1; i <= kChapters[kPsalms]; i++) i: nf(i),
+              },
+              onChanged: (value) => setState(() => otP = value!),
+            ),
+          ],
+          if (scope != 'ot') _progressPicker(false),
+          _bookPicker(),
           const SizedBox(height: 20),
           Text(
-            gEn ? 'Plan duration' : 'مدة الخطة',
+            tr('finishIn'),
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (label, rate) in [
+                (gEn ? 'Fast' : 'سريع', 10),
+                (gEn ? 'Medium' : 'متوسط', 5),
+                (gEn ? 'Calm' : 'هادي', 2),
+              ])
+                ActionChip(
+                  label: Text(label),
+                  onPressed: remaining == 0
+                      ? null
+                      : () {
+                          useDate = false;
+                          _chooseDays(
+                              ((remaining + rate - 1) ~/ rate).clamp(30, 730));
+                        },
+                ),
+            ],
+          ),
           SegmentedButton<bool>(
             segments: [
               ButtonSegment(value: false, label: Text(tr('inDays'))),
@@ -451,20 +494,6 @@ class _SetupScreenState extends State<SetupScreen> {
                         TextStyle(color: Theme.of(context).colorScheme.error)),
             ]),
           const SizedBox(height: 20),
-          _bookPicker(false),
-          if (scope != 'nt')
-            Row(children: [
-              Expanded(child: Text('${tr('psalm')}: ${tr('done')}')),
-              DropdownButton<int>(
-                  value: otP,
-                  items: [
-                    for (var i = 0; i <= 150; i++)
-                      DropdownMenuItem(value: i, child: Text(nf(i)))
-                  ],
-                  onChanged: (v) => setState(() => otP = v ?? 0)),
-            ]),
-          const SizedBox(height: 12),
-          _bookPicker(true),
           Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
@@ -481,12 +510,14 @@ class _SetupScreenState extends State<SetupScreen> {
                 child: Column(
                   children: [
                     Text(
-                      '${nf(p.total)} ${tr('chapters')} • ${nf(p.nDays)} ${tr('day')}',
+                      gEn
+                          ? '${nf(remaining - remainingPsalms)} chapters and ${nf(remainingPsalms)} psalms'
+                          : 'فاضل ${nf(remaining - remainingPsalms)} إصحاح و${nf(remainingPsalms)} مزمور',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     if (p.nDays > 0)
                       Text(
-                        '≈ ${(p.total / p.nDays).toStringAsFixed(1)} ${tr('chapters')} ${tr('perDay')}',
+                        '${nf(p.nDays)} ${tr('day')} • ${dayStr(p.end)} • ≈ ${(p.total / p.nDays).toStringAsFixed(1)} ${tr('perDay')}',
                       ),
                     Text(gEn
                         ? '${nf(p.buf)} reserve days deducted from duration'
@@ -503,7 +534,7 @@ class _SetupScreenState extends State<SetupScreen> {
                     Navigator.of(context).popUntil((r) => r.isFirst);
                   }
                 : null,
-            child: Text(tr('start')),
+            child: Text(gEn ? 'Start the journey' : 'ابدأ الرحلة'),
           ),
         ],
       ),
@@ -514,50 +545,136 @@ class _SetupScreenState extends State<SetupScreen> {
         if (scope != 'nt') ...kOtGroups,
         if (scope != 'ot') ...kNtGroups,
       ];
-  Widget _bookPicker(bool excluding) {
-    final values = excluding ? skip : selectedBooks;
-    return Card(
-        child: ExpansionTile(
-      title: Text(excluding
-          ? tr('skipBooks')
-          : (gEn ? 'What will you read?' : 'هتقرا إيه؟')),
+  Widget _progressField({
+    required String label,
+    required int value,
+    required Map<int, String> choices,
+    ValueChanged<int?>? onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: DropdownButtonFormField<int>(
+        key: ValueKey((label, value)),
+        initialValue: choices.containsKey(value) ? value : choices.keys.first,
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+        ),
+        isExpanded: true,
+        items: [
+          for (final entry in choices.entries)
+            DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+        ],
+        onChanged: onChanged,
+      ),
+    );
+  }
+
+  Widget _progressPicker(bool oldTestament) {
+    final book = oldTestament ? otB : ntB;
+    final chapter = oldTestament ? otC : ntC;
+    final books = oldTestament ? kPlanOrderOt : kPlanOrderNt;
+    final testament = tr(oldTestament ? 'ot' : 'nt');
+    return Column(
       children: [
-        for (final g in _groups) ...[
-          CheckboxListTile(
-              tristate: true,
-              value: g.books.every(values.contains)
-                  ? true
-                  : g.books.any(values.contains)
-                      ? null
-                      : false,
-              title: Text(
-                  g.id == 'psalms' ? tr('psalm') : tr('bookGroup_${g.id}'),
-                  style: const TextStyle(
-                      color: kGold, fontWeight: FontWeight.bold)),
-              subtitle:
-                  Text(gEn ? 'Select / clear group' : 'تحديد / إلغاء المجموعة'),
-              onChanged: (_) => setState(() {
-                    if (g.books.every(values.contains)) {
-                      values.removeAll(g.books);
+        _progressField(
+          label: gEn
+              ? '$testament: last book read'
+              : '$testament: وصلت لحد أنهي سفر؟',
+          value: book,
+          choices: {
+            -1: gEn ? 'Not started' : 'لسه ما بدأتش',
+            for (final id in books.where((id) => id != kPsalms))
+              id: gEn ? kEnNames[id] : kArNames[id],
+          },
+          onChanged: (value) => setState(() {
+            if (oldTestament) {
+              otB = value!;
+              otC = 0;
+            } else {
+              ntB = value!;
+              ntC = 0;
+            }
+          }),
+        ),
+        _progressField(
+          label: gEn ? 'Last chapter you finished' : 'آخر إصحاح خلصته فيه',
+          value: chapter,
+          choices: {
+            0: '—',
+            if (book >= 0)
+              for (var i = 1; i <= kChapters[book]; i++) i: nf(i),
+          },
+          onChanged: book < 0
+              ? null
+              : (value) => setState(() {
+                    if (oldTestament) {
+                      otC = value!;
                     } else {
-                      values.addAll(g.books);
+                      ntC = value!;
                     }
-                  })),
-          for (final b in g.books)
-            CheckboxListTile(
-                dense: true,
-                value: values.contains(b),
-                title: Text(gEn ? kEnNames[b] : kArNames[b]),
-                onChanged: (v) => setState(() {
-                      if (v == true) {
-                        values.add(b);
-                      } else {
-                        values.remove(b);
-                      }
-                    })),
-        ]
+                  }),
+        ),
       ],
-    ));
+    );
+  }
+
+  Widget _bookPicker() {
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: gEn ? 'Which books will you read?' : 'عايز تقرا أنهي أسفار؟',
+        border: const OutlineInputBorder(),
+      ),
+      child: SizedBox(
+        height: 220,
+        child: ListView(
+          primary: false,
+          children: [
+            for (final group in _groups) ...[
+              Wrap(
+                spacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(tr('bookGroup_${group.id}'),
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      selectedBooks.addAll(group.books);
+                      skip.removeAll(group.books);
+                    }),
+                    child: Text(gEn ? 'Select all' : 'اختار الكل'),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => selectedBooks.removeAll(group.books)),
+                    child: Text(gEn ? 'Clear all' : 'شيل الكل'),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final book in group.books)
+                    FilterChip(
+                      label: Text(gEn ? kEnNames[book] : kArNames[book]),
+                      selected:
+                          selectedBooks.contains(book) && !skip.contains(book),
+                      onSelected: (selected) => setState(() {
+                        if (selected) {
+                          selectedBooks.add(book);
+                          skip.remove(book);
+                        } else {
+                          selectedBooks.remove(book);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _editOrder() async {
