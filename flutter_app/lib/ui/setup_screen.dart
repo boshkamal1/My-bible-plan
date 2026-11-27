@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 
 import '../core/books.dart';
@@ -6,6 +7,7 @@ import '../core/day_util.dart';
 import '../core/i18n.dart';
 import '../core/planner.dart';
 import '../state/app_state.dart';
+import '../services/notifications.dart';
 import 'theme.dart';
 
 class ReadyPlan {
@@ -529,8 +531,12 @@ class _SetupScreenState extends State<SetupScreen> {
           const SizedBox(height: 16),
           FilledButton(
             onPressed: canStart
-                ? () {
+                ? () async {
                     st.newJourney(_build());
+                    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+                      await _offerReminder(st);
+                      if (!context.mounted) return;
+                    }
                     Navigator.of(context).popUntil((r) => r.isFirst);
                   }
                 : null,
@@ -539,6 +545,37 @@ class _SetupScreenState extends State<SetupScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _offerReminder(AppState state) async {
+    final choose = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(gEn ? 'Your plan is ready' : 'خطتك جاهزة'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false),
+              child: Text(gEn ? 'Later' : 'بعدين')),
+          FilledButton.icon(onPressed: () => Navigator.pop(dialog, true),
+              icon: const Icon(Icons.notifications_outlined),
+              label: Text(gEn ? 'Set reading reminder' : 'فكّرني بميعاد القراية')),
+        ],
+      ),
+    );
+    if (choose != true || !mounted) return;
+    final time = await showTimePicker(context: context,
+        initialTime: TimeOfDay(hour: state.remindH, minute: state.remindM));
+    if (time == null || !mounted) return;
+    final allowed = await Notifier.requestPermission();
+    if (!mounted) return;
+    if (!allowed) {
+      state.setReminders(on: false);
+      toast(context, gEn ? 'Allow notifications in iPhone Settings to use reminders.'
+          : 'علشان التذكير يوصلك، اسمح بالإشعارات من إعدادات الآيفون.');
+      return;
+    }
+    state.setReminders(on: true, h: time.hour, m: time.minute);
+    final label = time.format(context);
+    toast(context, gEn ? 'Reading reminder set for $label' : 'ميعاد تذكير القراية $label');
   }
 
   List<BookGroup> get _groups => [
