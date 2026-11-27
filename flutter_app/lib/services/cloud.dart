@@ -72,7 +72,11 @@ class Cloud extends ChangeNotifier {
     try {
       await prepareFirebaseWeb();
       await Firebase.initializeApp(
-          options: kIsWeb ? DefaultFirebaseOptions.web : null);
+          options: kIsWeb
+              ? DefaultFirebaseOptions.web
+              : defaultTargetPlatform == TargetPlatform.iOS
+                  ? DefaultFirebaseOptions.ios
+                  : null);
       if (kIsWeb &&
           const ['mybibleplan.web.app', 'bible-plan-boshkamal-20261101.web.app']
               .contains(Uri.base.host)) {
@@ -200,7 +204,11 @@ class Cloud extends ChangeNotifier {
         await _setUser(_auth.currentUser);
         return null;
       }
-      final g = await GoogleSignIn().signIn();
+      final g = await GoogleSignIn(
+        clientId: defaultTargetPlatform == TargetPlatform.iOS
+            ? DefaultFirebaseOptions.ios.iosClientId
+            : null,
+      ).signIn();
       if (g == null) return 'cancelled';
       final a = await g.authentication;
       final cred = GoogleAuthProvider.credential(
