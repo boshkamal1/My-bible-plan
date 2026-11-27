@@ -204,11 +204,7 @@ class Cloud extends ChangeNotifier {
         await _setUser(_auth.currentUser);
         return null;
       }
-      final g = await GoogleSignIn(
-        clientId: defaultTargetPlatform == TargetPlatform.iOS
-            ? DefaultFirebaseOptions.ios.iosClientId
-            : null,
-      ).signIn();
+      final g = await GoogleSignIn().signIn();
       if (g == null) return 'cancelled';
       final a = await g.authentication;
       final cred = GoogleAuthProvider.credential(
